@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { ensureCoreSections, prisma } from '../src/lib/prisma.js';
+
+const app = createApp();
+
+const suffix = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+const userA = {
+  name: 'Alice Student',
+  username: `alice_${suffix}`,
+  email: `alice_${suffix}@example.com`,
+  password: 'password123',
+  targetRole: 'SDE Intern',
+};
+const userB = {
+  name: 'Bob Student',
+  username: `bob_${suffix}`,
+  email: `bob_${suffix}@example.com`,
+  password: 'password123',
+};
+
+let tokenA = '';
+let tokenB = '';
+let fixedSqlSectionId = '';
+let customSectionIdA = '';
+let questionIdA = '';
+
+beforeAll(async () => {
+  await ensureCoreSections();
+});
+
+afterAll(async () => {
+  await prisma.user.deleteMany({
+    where: {
+      username: { in: [userA.username, userB.username] },
+    },
+  });
+  await prisma.$disconnect();
+});
+
+describe('Placement Revision Hub API', () => {
+  it('returns health status', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+  });
+
+  it('registers two independent users', async () => {
+    const resA = await request(app).post('/api/auth/register').send(userA);
+    expect(resA.status).toBe(201);
+    expect(resA.body.user.username).toBe(userA.username);
+    tokenA = resA.body.token;
+
+    const resB = await request(app).post('/api/auth/register').send(userB);
+    expect(resB.status).toBe(201);
+    tokenB = resB.body.token;
+  });
+
+  it('lists fixed core placement sections and blocks deleting them', async () => {
+    const res = await request(app)
+      .get('/api/sections')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(res.status).toBe(200);
+    const slugs = res.body.sections.map((s: { slug: string }) => s.slug);
+    expect(slugs).toEqual(
+      expect.arrayContaining(['dsa', 'sql', 'operating-systems', 'computer-networks']),
+    );
+
+    const sqlSection = res.body.sections.find(
+      (s: { slug: string }) => s.slug === 'sql',
+    );
+    fixedSqlSectionId = sqlSection.id;
+
+    const deleteFixed = await request(app)
+      .delete(`/api/sections/${fixedSqlSectionId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(deleteFixed.status).toBe(403);
+  });
+
+  it('allows creating custom sections isolated per user', async () => {
+    const createRes = await request(app)
+      .post('/api/sections')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'System Design', description: 'HLD & LLD prep' });
+    expect(createRes.status).toBe(201);
+    customSectionIdA = createRes.body.section.id;
+    expect(createRes.body.section.isFixed).toBe(false);
+
+    const listB = await request(app)
+      .get('/api/sections')
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(listB.status).toBe(200);
+    const bIds = listB.body.sections.map((s: { id: string }) => s.id);
+    expect(bIds).not.toContain(customSectionIdA);
+  });
+
+  it('creates, locks, protects, and unlocks user questions with isolation', async () => {
+    const createQ = await request(app)
+      .post('/api/questions')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        sectionId: fixedSqlSectionId,
+        title: 'Explain ACID properties in SQL databases',
+        answer: 'Atomicity, Consistency, Isolation, Durability.',
+        difficulty: 'MEDIUM',
+        tags: ['transactions', 'dbms'],
+      });
+    expect(createQ.status).toBe(201);
+    questionIdA = createQ.body.question.id;
+
+    // User B should not see User A's question in the shared SQL section
+    const listB = await request(app)
+      .get(`/api/questions?sectionId=${fixedSqlSectionId}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(listB.status).toBe(200);
+    expect(listB.body.questions).toHaveLength(0);
+
+    // Lock the question for revision
+    const lockRes = await request(app)
+      .patch(`/api/questions/${questionIdA}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ isLocked: true, confidence: 3, markRevised: true });
+    expect(lockRes.status).toBe(200);
+    expect(lockRes.body.question.isLocked).toBe(true);
+
+    // Editing content while locked should be blocked (409)
+    const editWhileLocked = await request(app)
+      .patch(`/api/questions/${questionIdA}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ title: 'Should fail while locked' });
+    expect(editWhileLocked.status).toBe(409);
+
+    // Unlock and edit
+    const unlockAndEdit = await request(app)
+      .patch(`/api/questions/${questionIdA}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ isLocked: false, title: 'Explain ACID properties & isolation levels' });
+    expect(unlockAndEdit.status).toBe(200);
+    expect(unlockAndEdit.body.question.isLocked).toBe(false);
+  });
+});

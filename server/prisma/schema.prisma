@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+model User {
+  id              String     @id @default(cuid())
+  name            String
+  username        String     @unique
+  email           String     @unique
+  passwordHash    String
+  targetRole      String?
+  targetCompanies String[]   @default([])
+  dailyGoal       Int        @default(5)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  customSections  Section[]  @relation("UserSections")
+  questions       Question[]
+}
+
+model Section {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String
+  description String     @default("")
+  icon        String     @default("book-open")
+  isFixed     Boolean    @default(false)
+  sortOrder   Int        @default(100)
+  ownerKey    String     // "SYSTEM" for fixed sections, or userId for custom user sections
+  userId      String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  user        User?      @relation("UserSections", fields: [userId], references: [id], onDelete: Cascade)
+  questions   Question[]
+
+  @@unique([ownerKey, slug])
+  @@index([isFixed])
+  @@index([userId])
+}
+
+model Question {
+  id            String     @id @default(cuid())
+  userId        String
+  sectionId     String
+  title         String
+  answer        String     @default("")
+  difficulty    Difficulty @default(MEDIUM)
+  tags          String[]   @default([])
+  isLocked      Boolean    @default(false)
+  confidence    Int        @default(0) // 0 = New, 1 = Needs Review, 2 = Familiar, 3 = Mastered
+  lastRevisedAt DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section       Section    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sectionId])
+  @@index([userId, isLocked])
+}
