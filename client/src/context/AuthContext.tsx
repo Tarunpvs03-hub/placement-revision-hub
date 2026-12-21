@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { apiRequest } from '../lib/api';
+import { ApiError, apiRequest, setAuthToken } from '../lib/api';
 import type { User } from '../types';
 
 interface AuthContextValue {
@@ -39,7 +39,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const data = await apiRequest<{ user: User }>('/api/auth/me');
       setUser(data.user);
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthToken(null);
+      }
       setUser(null);
     } finally {
       setLoading(false);
@@ -51,10 +54,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [fetchMe]);
 
   const login = async (identifier: string, password: string) => {
-    const data = await apiRequest<{ user: User }>('/api/auth/login', {
+    const data = await apiRequest<{ user: User; token?: string }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     });
+    if (data.token) setAuthToken(data.token);
     setUser(data.user);
   };
 
@@ -65,16 +69,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string;
     targetRole?: string;
   }) => {
-    const data = await apiRequest<{ user: User }>('/api/auth/register', {
+    const data = await apiRequest<{ user: User; token?: string }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    if (data.token) setAuthToken(data.token);
     setUser(data.user);
   };
 
   const logout = async () => {
-    await apiRequest('/api/auth/logout', { method: 'POST' });
-    setUser(null);
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setAuthToken(null);
+      setUser(null);
+    }
   };
 
   const updateProfile = async (payload: {
