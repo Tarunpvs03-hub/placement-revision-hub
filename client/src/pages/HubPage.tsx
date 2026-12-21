@@ -12,13 +12,13 @@ import {
   Menu,
   Mic,
   Plus,
-  Rocket,
   Search,
   Trash2,
   Unlock,
   User as UserIcon,
   X,
 } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, apiRequest } from '../lib/api';
 import { SectionIcon } from '../lib/sectionIcon';
@@ -272,9 +272,7 @@ export function HubPage() {
             onClick={() => setActiveSectionId(null)}
             className="flex items-center gap-2 font-bold text-slate-900"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <Rocket className="h-4 w-4" />
-            </span>
+            <BrandLogo className="h-8 w-8 rounded-lg shadow-xs" />
             <span className="text-base sm:text-lg">Placement Revision Hub</span>
           </button>
         </div>

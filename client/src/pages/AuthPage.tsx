@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Rocket } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
 
@@ -43,9 +43,7 @@ export function AuthPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-blue-50/40 to-slate-100 px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-lg shadow-slate-200/70">
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
-            <Rocket className="h-6 w-6" />
-          </div>
+          <BrandLogo className="mx-auto mb-3 h-12 w-12 shadow-sm rounded-2xl" />
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Placement Revision Hub
           </h1>
