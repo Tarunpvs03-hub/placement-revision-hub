@@ -38,8 +38,8 @@ A multi-user placement preparation and personalized revision web application.
 1. **Backend on Render** (Web Service, **Root Directory**: `server`, **Region**: Singapore):
    - **Build Command**: `npm install && npm run build`
    - **Start Command**: `npm run start`
-   - **Env Vars**: `NODE_ENV=production`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `CLIENT_URL=https://<your-vercel-domain>`
+   - **Env Vars**: `NODE_ENV=production`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `CLIENT_URL=https://<your-vercel-domain>`, `GOOGLE_CLIENT_ID=<your-google-oauth-client-id>`
 2. **Frontend on Vercel** (**Root Directory**: `client`, **Framework Preset**: Vite):
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
-   - **Env Var**: `VITE_API_URL=https://<your-render-service>.onrender.com`
+   - **Env Vars**: `VITE_API_URL=https://<your-render-service>.onrender.com`, `VITE_GOOGLE_CLIENT_ID=<your-google-oauth-client-id>`

@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
+import { GoogleLogin } from '@react-oauth/google';
 import { BrandLogo } from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
 
+const GOOGLE_ENABLED = Boolean((import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim());
+
 export function AuthPage() {
-  const { login, register } = useAuth();
+  const { login, loginWithGoogle, register } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [identifier, setIdentifier] = useState('');
   const [name, setName] = useState('');
@@ -191,6 +194,48 @@ export function AuthPage() {
                 : 'Create My Workspace'}
           </button>
         </form>
+
+        {GOOGLE_ENABLED && (
+          <div className="mt-5">
+            <div className="relative flex items-center py-2">
+              <div className="flex-grow border-t border-slate-200" />
+              <span className="mx-3 shrink-0 text-xs font-medium text-slate-400 uppercase">
+                or
+              </span>
+              <div className="flex-grow border-t border-slate-200" />
+            </div>
+            <div className="mt-3 flex justify-center">
+              <GoogleLogin
+                onSuccess={async (response) => {
+                  if (!response.credential) {
+                    setError('Google did not return a valid credential');
+                    return;
+                  }
+                  setError('');
+                  setSubmitting(true);
+                  try {
+                    await loginWithGoogle(response.credential);
+                  } catch (err) {
+                    setError(
+                      err instanceof ApiError
+                        ? err.message
+                        : 'Google sign-in failed',
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                onError={() => {
+                  setError('Google sign-in was cancelled or failed');
+                }}
+                text="continue_with"
+                shape="rectangular"
+                size="large"
+                width="320"
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { googleTokenVerifier } from '../src/lib/googleAuth.js';
 import { ensureCoreSections, prisma } from '../src/lib/prisma.js';
 
 const app = createApp();
@@ -30,10 +31,17 @@ beforeAll(async () => {
   await ensureCoreSections();
 });
 
+const googleEmail = `google_${suffix}@example.com`;
+const googleSub = `google_sub_${suffix}`;
+
 afterAll(async () => {
+  vi.restoreAllMocks();
   await prisma.user.deleteMany({
     where: {
-      username: { in: [userA.username, userB.username] },
+      OR: [
+        { username: { in: [userA.username, userB.username] } },
+        { email: googleEmail },
+      ],
     },
   });
   await prisma.$disconnect();
@@ -138,5 +146,48 @@ describe('Placement Revision Hub API', () => {
       .send({ isLocked: false, title: 'Explain ACID properties & isolation levels' });
     expect(unlockAndEdit.status).toBe(200);
     expect(unlockAndEdit.body.question.isLocked).toBe(false);
+  });
+
+  it('creates and signs in a Google OAuth user and rejects password login for Google-only accounts', async () => {
+    const verifySpy = vi.spyOn(googleTokenVerifier, 'verify').mockResolvedValueOnce({
+      sub: googleSub,
+      email: googleEmail,
+      emailVerified: true,
+      name: 'Google Student',
+      picture: 'https://example.com/avatar.png',
+    });
+
+    const googleRes = await request(app)
+      .post('/api/auth/google')
+      .send({ credential: 'mock-id-token' });
+
+    expect(verifySpy).toHaveBeenCalledWith('mock-id-token');
+    expect(googleRes.status).toBe(200);
+    expect(googleRes.body.user.email).toBe(googleEmail);
+    expect(googleRes.body.user.hasPassword).toBe(false);
+    expect(googleRes.body.token).toBeTruthy();
+
+    const passwordAttempt = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: googleEmail, password: 'somepassword' });
+    expect(passwordAttempt.status).toBe(401);
+  });
+
+  it('links Google OAuth to an existing email/password account', async () => {
+    vi.spyOn(googleTokenVerifier, 'verify').mockResolvedValueOnce({
+      sub: `linked_sub_${suffix}`,
+      email: userA.email,
+      emailVerified: true,
+      name: userA.name,
+      picture: null,
+    });
+
+    const linkRes = await request(app)
+      .post('/api/auth/google')
+      .send({ credential: 'mock-linked-token' });
+
+    expect(linkRes.status).toBe(200);
+    expect(linkRes.body.user.username).toBe(userA.username);
+    expect(linkRes.body.user.hasPassword).toBe(true);
   });
 });

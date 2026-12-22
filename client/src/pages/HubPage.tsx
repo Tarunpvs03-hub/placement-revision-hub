@@ -289,7 +289,16 @@ export function HubPage() {
             onClick={() => setShowProfileModal(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:text-sm"
           >
-            <UserIcon className="h-4 w-4 text-blue-600" />
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                referrerPolicy="no-referrer"
+                className="h-5 w-5 rounded-full object-cover"
+              />
+            ) : (
+              <UserIcon className="h-4 w-4 text-blue-600" />
+            )}
             <span className="hidden sm:inline">{user?.name || 'My Profile'}</span>
             <span className="sm:hidden">Profile</span>
           </button>

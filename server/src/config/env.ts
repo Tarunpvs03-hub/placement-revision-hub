@@ -15,5 +15,6 @@ export const env = {
   clientOrigins,
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || '',
   isProd: process.env.NODE_ENV === 'production',
 };

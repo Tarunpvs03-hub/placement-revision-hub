@@ -5,6 +5,8 @@ export interface User {
   name: string;
   username: string;
   email: string;
+  avatarUrl?: string | null;
+  hasPassword?: boolean;
   targetRole: string | null;
   targetCompanies: string[];
   dailyGoal: number;

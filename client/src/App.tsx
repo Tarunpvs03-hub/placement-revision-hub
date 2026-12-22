@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthPage } from './pages/AuthPage';
 import { HubPage } from './pages/HubPage';
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 function RootRouter() {
   const { user, loading } = useAuth();
@@ -33,10 +36,20 @@ function RootRouter() {
 }
 
 export function App() {
-  return (
+  const appTree = (
     <AuthProvider>
       <RootRouter />
     </AuthProvider>
+  );
+
+  if (!GOOGLE_CLIENT_ID) {
+    return appTree;
+  }
+
+  return (
+    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+      {appTree}
+    </GoogleOAuthProvider>
   );
 }
 
