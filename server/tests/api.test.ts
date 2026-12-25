@@ -190,4 +190,50 @@ describe('Placement Revision Hub API', () => {
     expect(linkRes.body.user.username).toBe(userA.username);
     expect(linkRes.body.user.hasPassword).toBe(true);
   });
+
+  it('builds spaced-repetition revision queue and tracks daily progress and streak', async () => {
+    const freshQ = await request(app)
+      .post('/api/questions')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        sectionId: fixedSqlSectionId,
+        title: 'Explain B-Tree vs Hash Index in SQL',
+        answer: 'B-Tree supports range queries; Hash only supports equality.',
+        difficulty: 'MEDIUM',
+      });
+    expect(freshQ.status).toBe(201);
+
+    const queueBefore = await request(app)
+      .get('/api/questions/revision-queue?tzOffset=-330')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(queueBefore.status).toBe(200);
+    expect(queueBefore.body.summary.dailyGoal).toBe(5);
+    expect(queueBefore.body.queue.length).toBeGreaterThanOrEqual(1);
+
+    const targetQuestionId = freshQ.body.question.id as string;
+    const queuedIds = queueBefore.body.queue.map((q: { id: string }) => q.id);
+    expect(queuedIds).toContain(targetQuestionId);
+
+    const reviseRes = await request(app)
+      .post(`/api/questions/${targetQuestionId}/revise`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ confidence: 2 });
+    expect(reviseRes.status).toBe(200);
+    expect(reviseRes.body.question.confidence).toBe(2);
+    expect(reviseRes.body.question.lastRevisedAt).toBeTruthy();
+
+    const statsAfter = await request(app)
+      .get('/api/questions/stats?tzOffset=-330')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(statsAfter.status).toBe(200);
+    expect(statsAfter.body.stats.revisedToday).toBeGreaterThanOrEqual(1);
+    expect(statsAfter.body.stats.currentStreak).toBeGreaterThanOrEqual(1);
+
+    const queueAfter = await request(app)
+      .get('/api/questions/revision-queue?tzOffset=-330')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(queueAfter.status).toBe(200);
+    const remainingIds = queueAfter.body.queue.map((q: { id: string }) => q.id);
+    expect(remainingIds).not.toContain(targetQuestionId);
+  });
 });

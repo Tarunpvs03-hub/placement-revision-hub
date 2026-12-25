@@ -44,8 +44,37 @@ export interface Question {
     id: string;
     name: string;
     slug: string;
+    icon?: string;
     isFixed: boolean;
   };
+}
+
+export interface QueuedQuestion extends Question {
+  dueAt: string;
+  dueReason: string;
+  intervalDays: number;
+  section: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string;
+    isFixed: boolean;
+  };
+}
+
+export interface RevisionQueueSummary {
+  dailyGoal: number;
+  revisedToday: number;
+  remainingToday: number;
+  totalDueCount: number;
+  currentStreak: number;
+  bestStreak: number;
+  goalCompleted: boolean;
+}
+
+export interface RevisionQueueResponse {
+  summary: RevisionQueueSummary;
+  queue: QueuedQuestion[];
 }
 
 export interface DashboardStats {
@@ -55,4 +84,9 @@ export interface DashboardStats {
   customSectionsCount: number;
   mockAssignments: number;
   mockInterviews: number;
+  dailyGoal: number;
+  revisedToday: number;
+  dueTodayCount: number;
+  currentStreak: number;
+  bestStreak: number;
 }

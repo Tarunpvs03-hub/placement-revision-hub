@@ -2,6 +2,11 @@ import { Router } from 'express';
 import { Difficulty } from '@prisma/client';
 import { z } from 'zod';
 import { ensureCoreSections, prisma } from '../lib/prisma.js';
+import {
+  buildRevisionQueue,
+  computeRevisionActivity,
+  normalizeTzOffset,
+} from '../lib/spacedRepetition.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 
@@ -26,20 +31,56 @@ const updateQuestionSchema = z.object({
   markRevised: z.boolean().optional(),
 });
 
+const reviseQuestionSchema = z.object({
+  confidence: z.number().int().min(0).max(3),
+});
+
 router.use(requireAuth);
 
 router.get('/stats', async (req: AuthenticatedRequest, res, next) => {
   try {
     await ensureCoreSections();
     const userId = req.user!.userId;
+    const tzOffset = normalizeTzOffset(req.query.tzOffset);
 
-    const [totalQuestions, lockedQuestions, masteredQuestions, customSectionsCount] =
-      await Promise.all([
-        prisma.question.count({ where: { userId } }),
-        prisma.question.count({ where: { userId, isLocked: true } }),
-        prisma.question.count({ where: { userId, confidence: 3 } }),
-        prisma.section.count({ where: { userId, isFixed: false } }),
-      ]);
+    const [
+      user,
+      totalQuestions,
+      lockedQuestions,
+      masteredQuestions,
+      customSectionsCount,
+      questions,
+      revisionLogs,
+    ] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { dailyGoal: true },
+      }),
+      prisma.question.count({ where: { userId } }),
+      prisma.question.count({ where: { userId, isLocked: true } }),
+      prisma.question.count({ where: { userId, confidence: 3 } }),
+      prisma.section.count({ where: { userId, isFixed: false } }),
+      prisma.question.findMany({
+        where: { userId },
+        include: {
+          section: {
+            select: { id: true, name: true, slug: true, icon: true, isFixed: true },
+          },
+        },
+      }),
+      prisma.revisionLog.findMany({
+        where: { userId },
+        select: { questionId: true, revisedAt: true },
+        orderBy: { revisedAt: 'desc' },
+      }),
+    ]);
+
+    const activity = computeRevisionActivity(revisionLogs, tzOffset);
+    const dueQueue = buildRevisionQueue(
+      questions,
+      activity.revisedTodayIds,
+      tzOffset,
+    );
 
     res.json({
       stats: {
@@ -49,7 +90,67 @@ router.get('/stats', async (req: AuthenticatedRequest, res, next) => {
         customSectionsCount,
         mockAssignments: 0,
         mockInterviews: 0,
+        dailyGoal: user?.dailyGoal ?? 5,
+        revisedToday: activity.revisedTodayCount,
+        dueTodayCount: dueQueue.length,
+        currentStreak: activity.currentStreak,
+        bestStreak: activity.bestStreak,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/revision-queue', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await ensureCoreSections();
+    const userId = req.user!.userId;
+    const tzOffset = normalizeTzOffset(req.query.tzOffset);
+    const includeAllDue = req.query.allDue === 'true';
+
+    const [user, questions, revisionLogs] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { dailyGoal: true },
+      }),
+      prisma.question.findMany({
+        where: { userId },
+        include: {
+          section: {
+            select: { id: true, name: true, slug: true, icon: true, isFixed: true },
+          },
+        },
+      }),
+      prisma.revisionLog.findMany({
+        where: { userId },
+        select: { questionId: true, revisedAt: true },
+        orderBy: { revisedAt: 'desc' },
+      }),
+    ]);
+
+    const dailyGoal = user?.dailyGoal ?? 5;
+    const activity = computeRevisionActivity(revisionLogs, tzOffset);
+    const dueItems = buildRevisionQueue(
+      questions,
+      activity.revisedTodayIds,
+      tzOffset,
+    );
+
+    const remainingToday = Math.max(dailyGoal - activity.revisedTodayCount, 0);
+    const queue = includeAllDue ? dueItems : dueItems.slice(0, remainingToday);
+
+    res.json({
+      summary: {
+        dailyGoal,
+        revisedToday: activity.revisedTodayCount,
+        remainingToday,
+        totalDueCount: dueItems.length,
+        currentStreak: activity.currentStreak,
+        bestStreak: activity.bestStreak,
+        goalCompleted: activity.revisedTodayCount >= dailyGoal,
+      },
+      queue,
     });
   } catch (err) {
     next(err);
@@ -175,22 +276,85 @@ router.patch('/:id', async (req: AuthenticatedRequest, res, next) => {
       );
     }
 
-    const updated = await prisma.question.update({
-      where: { id: existing.id },
-      data: {
-        ...(data.title !== undefined ? { title: data.title } : {}),
-        ...(data.answer !== undefined ? { answer: data.answer } : {}),
-        ...(data.difficulty !== undefined ? { difficulty: data.difficulty } : {}),
-        ...(data.tags !== undefined ? { tags: data.tags } : {}),
-        ...(data.isLocked !== undefined ? { isLocked: data.isLocked } : {}),
-        ...(data.confidence !== undefined ? { confidence: data.confidence } : {}),
-        ...(data.markRevised ? { lastRevisedAt: new Date() } : {}),
-      },
-      include: {
-        section: {
-          select: { id: true, name: true, slug: true, isFixed: true },
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.question.update({
+        where: { id: existing.id },
+        data: {
+          ...(data.title !== undefined ? { title: data.title } : {}),
+          ...(data.answer !== undefined ? { answer: data.answer } : {}),
+          ...(data.difficulty !== undefined ? { difficulty: data.difficulty } : {}),
+          ...(data.tags !== undefined ? { tags: data.tags } : {}),
+          ...(data.isLocked !== undefined ? { isLocked: data.isLocked } : {}),
+          ...(data.confidence !== undefined ? { confidence: data.confidence } : {}),
+          ...(data.markRevised ? { lastRevisedAt: now } : {}),
         },
-      },
+        include: {
+          section: {
+            select: { id: true, name: true, slug: true, isFixed: true },
+          },
+        },
+      });
+
+      if (data.markRevised) {
+        await tx.revisionLog.create({
+          data: {
+            userId,
+            questionId: existing.id,
+            confidence: saved.confidence,
+            revisedAt: now,
+          },
+        });
+      }
+
+      return saved;
+    });
+
+    res.json({ question: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/revise', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const data = reviseQuestionSchema.parse(req.body);
+    const userId = req.user!.userId;
+    const id = String(req.params.id);
+
+    const existing = await prisma.question.findUnique({ where: { id } });
+    if (!existing) {
+      throw new AppError(404, 'Question not found');
+    }
+    if (existing.userId !== userId) {
+      throw new AppError(403, 'You can only revise your own questions');
+    }
+
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.question.update({
+        where: { id: existing.id },
+        data: {
+          confidence: data.confidence,
+          lastRevisedAt: now,
+        },
+        include: {
+          section: {
+            select: { id: true, name: true, slug: true, icon: true, isFixed: true },
+          },
+        },
+      });
+
+      await tx.revisionLog.create({
+        data: {
+          userId,
+          questionId: existing.id,
+          confidence: data.confidence,
+          revisedAt: now,
+        },
+      });
+
+      return saved;
     });
 
     res.json({ question: updated });

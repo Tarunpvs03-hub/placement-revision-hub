@@ -5,7 +5,6 @@ import {
   Edit3,
   Eye,
   EyeOff,
-  Flame,
   Home,
   Lock,
   LogOut,
@@ -24,8 +23,17 @@ import { ApiError, apiRequest } from '../lib/api';
 import { SectionIcon } from '../lib/sectionIcon';
 import { ProfileModal } from '../components/ProfileModal';
 import { QuestionModal } from '../components/QuestionModal';
+import { RevisionQueuePanel } from '../components/RevisionQueuePanel';
 import { SectionModal } from '../components/SectionModal';
-import type { DashboardStats, Difficulty, Question, Section } from '../types';
+import type {
+  DashboardStats,
+  Difficulty,
+  QueuedQuestion,
+  Question,
+  RevisionQueueResponse,
+  RevisionQueueSummary,
+  Section,
+} from '../types';
 
 const CONFIDENCE_LABELS = ['New', 'Needs Review', 'Familiar', 'Mastered'];
 
@@ -45,7 +53,23 @@ export function HubPage() {
     customSectionsCount: 0,
     mockAssignments: 0,
     mockInterviews: 0,
+    dailyGoal: 5,
+    revisedToday: 0,
+    dueTodayCount: 0,
+    currentStreak: 0,
+    bestStreak: 0,
   });
+  const [queueSummary, setQueueSummary] = useState<RevisionQueueSummary>({
+    dailyGoal: 5,
+    revisedToday: 0,
+    remainingToday: 5,
+    totalDueCount: 0,
+    currentStreak: 0,
+    bestStreak: 0,
+    goalCompleted: false,
+  });
+  const [revisionQueue, setRevisionQueue] = useState<QueuedQuestion[]>([]);
+  const [showAllDue, setShowAllDue] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
@@ -67,13 +91,21 @@ export function HubPage() {
   }>({ open: false });
 
   const loadWorkspace = useCallback(async () => {
-    const [secData, statsData] = await Promise.all([
+    const tzOffset = new Date().getTimezoneOffset();
+    const [secData, statsData, queueData] = await Promise.all([
       apiRequest<{ sections: Section[] }>('/api/sections'),
-      apiRequest<{ stats: DashboardStats }>('/api/questions/stats'),
+      apiRequest<{ stats: DashboardStats }>(
+        `/api/questions/stats?tzOffset=${tzOffset}`,
+      ),
+      apiRequest<RevisionQueueResponse>(
+        `/api/questions/revision-queue?tzOffset=${tzOffset}&allDue=${showAllDue}`,
+      ),
     ]);
     setSections(secData.sections);
     setStats(statsData.stats);
-  }, []);
+    setQueueSummary(queueData.summary);
+    setRevisionQueue(queueData.queue);
+  }, [showAllDue]);
 
   const loadQuestions = useCallback(async (sectionId: string) => {
     setLoadingQuestions(true);
@@ -533,34 +565,33 @@ export function HubPage() {
                   </div>
                 </div>
 
-                {/* Ready for revision card */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-                  <div className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-                    <Flame className="h-5 w-5 text-orange-500" />
-                    Ready for today&apos;s revision?
-                  </div>
-                  <p className="mt-2 text-sm text-slate-600">
-                    Select any core placement subject or create your own custom
-                    section from the sidebar to begin. You can add questions, reveal
-                    answers to test yourself, rate your confidence, and lock questions
-                    for final revision.
-                  </p>
-                  {user && user.targetCompanies.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-slate-500">
-                        Target Companies:
-                      </span>
-                      {user.targetCompanies.map((company) => (
-                        <span
-                          key={company}
-                          className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700"
-                        >
-                          {company}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {/* Daily Goal, Streak & Spaced-Repetition Queue */}
+                <RevisionQueuePanel
+                  summary={queueSummary}
+                  queue={revisionQueue}
+                  totalQuestions={stats.totalQuestions}
+                  targetCompanies={user?.targetCompanies || []}
+                  showAllDue={showAllDue}
+                  onToggleShowAllDue={setShowAllDue}
+                  onRevise={async (questionId, confidence) => {
+                    setBannerError('');
+                    try {
+                      await apiRequest(`/api/questions/${questionId}/revise`, {
+                        method: 'POST',
+                        body: JSON.stringify({ confidence }),
+                      });
+                      await loadWorkspace();
+                    } catch (err) {
+                      setBannerError(
+                        err instanceof ApiError
+                          ? err.message
+                          : 'Failed to log revision',
+                      );
+                    }
+                  }}
+                  onOpenSection={(sectionId) => setActiveSectionId(sectionId)}
+                  onEditGoal={() => setShowProfileModal(true)}
+                />
 
                 {/* Quick Section Grid */}
                 <div>
@@ -916,7 +947,12 @@ export function HubPage() {
       </div>
 
       {showProfileModal && (
-        <ProfileModal onClose={() => setShowProfileModal(false)} />
+        <ProfileModal
+          onClose={() => {
+            setShowProfileModal(false);
+            void loadWorkspace();
+          }}
+        />
       )}
 
       {questionModalState.open && activeSection && (
