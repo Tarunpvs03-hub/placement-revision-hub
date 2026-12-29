@@ -192,7 +192,7 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       },
       include: {
         section: {
-          select: { id: true, name: true, slug: true, isFixed: true },
+          select: { id: true, name: true, slug: true, icon: true, isFixed: true },
         },
       },
       orderBy: [{ isLocked: 'desc' }, { updatedAt: 'desc' }],
@@ -233,7 +233,7 @@ router.post('/', async (req: AuthenticatedRequest, res, next) => {
       },
       include: {
         section: {
-          select: { id: true, name: true, slug: true, isFixed: true },
+          select: { id: true, name: true, slug: true, icon: true, isFixed: true },
         },
       },
     });
@@ -291,7 +291,7 @@ router.patch('/:id', async (req: AuthenticatedRequest, res, next) => {
         },
         include: {
           section: {
-            select: { id: true, name: true, slug: true, isFixed: true },
+            select: { id: true, name: true, slug: true, icon: true, isFixed: true },
           },
         },
       });

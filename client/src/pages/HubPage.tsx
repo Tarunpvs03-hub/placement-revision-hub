@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Home,
+  Layers,
   Lock,
   LogOut,
   Menu,
@@ -21,6 +22,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, apiRequest } from '../lib/api';
 import { SectionIcon } from '../lib/sectionIcon';
+import { FlashcardModal } from '../components/FlashcardModal';
 import { ProfileModal } from '../components/ProfileModal';
 import { QuestionModal } from '../components/QuestionModal';
 import { RevisionQueuePanel } from '../components/RevisionQueuePanel';
@@ -89,6 +91,13 @@ export function HubPage() {
     open: boolean;
     editing?: Section | null;
   }>({ open: false });
+  const [flashcardSession, setFlashcardSession] = useState<{
+    title: string;
+    questions: Question[];
+    initialLockedOnly: boolean;
+    allowLockedToggle: boolean;
+  } | null>(null);
+  const [loadingLockedDeck, setLoadingLockedDeck] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     const tzOffset = new Date().getTimezoneOffset();
@@ -284,6 +293,39 @@ export function HubPage() {
         err instanceof ApiError ? err.message : 'Failed to delete section',
       );
     }
+  };
+
+  const handleOpenLockedFlashcards = async () => {
+    setBannerError('');
+    setLoadingLockedDeck(true);
+    try {
+      const data = await apiRequest<{ questions: Question[] }>(
+        '/api/questions?locked=true',
+      );
+      setFlashcardSession({
+        title: 'Locked Questions Only',
+        questions: data.questions,
+        initialLockedOnly: false,
+        allowLockedToggle: false,
+      });
+    } catch (err) {
+      setBannerError(
+        err instanceof ApiError ? err.message : 'Failed to load locked questions',
+      );
+    } finally {
+      setLoadingLockedDeck(false);
+    }
+  };
+
+  const handleFlashcardRate = async (questionId: string, confidence: number) => {
+    await apiRequest(`/api/questions/${questionId}/revise`, {
+      method: 'POST',
+      body: JSON.stringify({ confidence }),
+    });
+    await Promise.all([
+      loadWorkspace(),
+      activeSection ? loadQuestions(activeSection.id) : Promise.resolve(),
+    ]);
   };
 
   return (
@@ -534,15 +576,27 @@ export function HubPage() {
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                      <Lock className="h-4 w-4 text-indigo-600" />
-                      Locked for Revision
+                  <button
+                    type="button"
+                    disabled={stats.lockedQuestions === 0 || loadingLockedDeck}
+                    onClick={() => void handleOpenLockedFlashcards()}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition enabled:hover:border-indigo-300 enabled:hover:shadow-md disabled:cursor-default"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+                      <span className="inline-flex items-center gap-2">
+                        <Lock className="h-4 w-4 text-indigo-600" />
+                        Locked for Revision
+                      </span>
+                      {stats.lockedQuestions > 0 && (
+                        <span className="text-[11px] font-semibold text-indigo-600">
+                          {loadingLockedDeck ? 'Loading...' : 'Flashcards →'}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-2 text-3xl font-bold text-slate-900">
                       {stats.lockedQuestions}
                     </p>
-                  </div>
+                  </button>
 
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                     <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
@@ -589,6 +643,14 @@ export function HubPage() {
                       );
                     }
                   }}
+                  onStartFlashcards={() =>
+                    setFlashcardSession({
+                      title: "Today's Revision Queue",
+                      questions: revisionQueue,
+                      initialLockedOnly: false,
+                      allowLockedToggle: revisionQueue.some((q) => q.isLocked),
+                    })
+                  }
                   onOpenSection={(sectionId) => setActiveSectionId(sectionId)}
                   onEditGoal={() => setShowProfileModal(true)}
                 />
@@ -686,6 +748,26 @@ export function HubPage() {
                           Delete Section
                         </button>
                       </>
+                    )}
+                    {questions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasNonLockFilters =
+                            Boolean(searchQuery.trim()) || difficultyFilter !== 'ALL';
+                          const deck = hasNonLockFilters ? filteredQuestions : questions;
+                          setFlashcardSession({
+                            title: activeSection.name,
+                            questions: deck,
+                            initialLockedOnly: lockFilter === 'locked',
+                            allowLockedToggle: true,
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 sm:text-sm"
+                      >
+                        <Layers className="h-4 w-4" />
+                        Flashcards
+                      </button>
                     )}
                     <button
                       type="button"
@@ -969,6 +1051,18 @@ export function HubPage() {
           initial={sectionModalState.editing}
           onClose={() => setSectionModalState({ open: false, editing: null })}
           onSave={handleSaveSection}
+        />
+      )}
+
+      {flashcardSession && (
+        <FlashcardModal
+          title={flashcardSession.title}
+          questions={flashcardSession.questions}
+          initialLockedOnly={flashcardSession.initialLockedOnly}
+          allowLockedToggle={flashcardSession.allowLockedToggle}
+          onRate={handleFlashcardRate}
+          onToggleLock={handleToggleLock}
+          onClose={() => setFlashcardSession(null)}
         />
       )}
     </div>
