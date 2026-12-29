@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { signAuthToken } from '../lib/jwt.js';
 import { googleTokenVerifier } from '../lib/googleAuth.js';
+import { ensureStarterFaqsForUser } from '../lib/starterFaqSeeder.js';
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import {
@@ -129,6 +130,8 @@ router.post('/register', async (req, res, next) => {
       },
     });
 
+    await ensureStarterFaqsForUser(user.id);
+
     const token = signAuthToken({ userId: user.id, username: user.username });
     setAuthCookie(res, token);
 
@@ -215,6 +218,8 @@ router.post('/google', async (req, res, next) => {
         },
       });
     }
+
+    await ensureStarterFaqsForUser(user.id);
 
     const token = signAuthToken({ userId: user.id, username: user.username });
     setAuthCookie(res, token);

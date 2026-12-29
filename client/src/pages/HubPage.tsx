@@ -103,6 +103,7 @@ export function HubPage() {
     allowLockedToggle: boolean;
   } | null>(null);
   const [loadingLockedDeck, setLoadingLockedDeck] = useState(false);
+  const [restoringFaqs, setRestoringFaqs] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     const tzOffset = new Date().getTimezoneOffset();
@@ -331,6 +332,25 @@ export function HubPage() {
       loadWorkspace(),
       activeSection ? loadQuestions(activeSection.id) : Promise.resolve(),
     ]);
+  };
+
+  const handleRestoreSectionFaqs = async () => {
+    if (!activeSection || !activeSection.isFixed) return;
+    setBannerError('');
+    setRestoringFaqs(true);
+    try {
+      await apiRequest<{ added: number }>('/api/questions/seed-faqs', {
+        method: 'POST',
+        body: JSON.stringify({ sectionSlug: activeSection.slug }),
+      });
+      await Promise.all([loadWorkspace(), loadQuestions(activeSection.id)]);
+    } catch (err) {
+      setBannerError(
+        err instanceof ApiError ? err.message : 'Failed to load starter FAQs',
+      );
+    } finally {
+      setRestoringFaqs(false);
+    }
   };
 
   return (
@@ -778,7 +798,10 @@ export function HubPage() {
                       <button
                         key={section.id}
                         type="button"
-                        onClick={() => setActiveSectionId(section.id)}
+                        onClick={() => {
+                          setActiveTab('hub');
+                          setActiveSectionId(section.id);
+                        }}
                         className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-blue-300 hover:shadow-md"
                       >
                         <div>
@@ -840,7 +863,17 @@ export function HubPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {!activeSection.isFixed && (
+                    {activeSection.isFixed ? (
+                      <button
+                        type="button"
+                        disabled={restoringFaqs}
+                        onClick={() => void handleRestoreSectionFaqs()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        title="Restore any missing starter placement FAQs for this subject"
+                      >
+                        {restoringFaqs ? 'Loading FAQs...' : 'Load Starter FAQs'}
+                      </button>
+                    ) : (
                       <>
                         <button
                           type="button"
@@ -956,16 +989,28 @@ export function HubPage() {
                     <p className="mt-1 text-sm text-slate-500">
                       Add your first {activeSection.name} revision question.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuestionModalState({ open: true, editing: null })
-                      }
-                      className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Add Your First Question
-                    </button>
+                    <div className="mt-5 flex flex-wrap justify-center gap-2">
+                      {activeSection.isFixed && (
+                        <button
+                          type="button"
+                          disabled={restoringFaqs}
+                          onClick={() => void handleRestoreSectionFaqs()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          {restoringFaqs ? 'Loading...' : 'Load Starter FAQs'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuestionModalState({ open: true, editing: null })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Add Your First Question
+                      </button>
+                    </div>
                   </div>
                 ) : filteredQuestions.length === 0 ? (
                   <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">

@@ -117,12 +117,30 @@ describe('Placement Revision Hub API', () => {
     expect(createQ.status).toBe(201);
     questionIdA = createQ.body.question.id;
 
-    // User B should not see User A's question in the shared SQL section
+    // User B gets starter SQL FAQs, and does NOT see User A's custom question
     const listB = await request(app)
       .get(`/api/questions?sectionId=${fixedSqlSectionId}`)
       .set('Authorization', `Bearer ${tokenB}`);
     expect(listB.status).toBe(200);
-    expect(listB.body.questions).toHaveLength(0);
+    expect(listB.body.questions.length).toBeGreaterThanOrEqual(6);
+    const titlesB = listB.body.questions.map((q: { title: string }) => q.title);
+    expect(titlesB).not.toContain('Explain ACID properties in SQL databases');
+
+    // Verify restoring FAQs skips duplicates and restores deleted ones
+    const faqToDelete = listB.body.questions.find(
+      (q: { tags: string[] }) => q.tags.includes('faq'),
+    );
+    expect(faqToDelete).toBeTruthy();
+    await request(app)
+      .delete(`/api/questions/${faqToDelete.id}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+
+    const restoreRes = await request(app)
+      .post('/api/questions/seed-faqs')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ sectionSlug: 'sql' });
+    expect(restoreRes.status).toBe(200);
+    expect(restoreRes.body.added).toBe(1);
 
     // Lock the question for revision
     const lockRes = await request(app)
@@ -204,7 +222,7 @@ describe('Placement Revision Hub API', () => {
     expect(freshQ.status).toBe(201);
 
     const queueBefore = await request(app)
-      .get('/api/questions/revision-queue?tzOffset=-330')
+      .get('/api/questions/revision-queue?tzOffset=-330&allDue=true')
       .set('Authorization', `Bearer ${tokenA}`);
     expect(queueBefore.status).toBe(200);
     expect(queueBefore.body.summary.dailyGoal).toBe(5);
@@ -230,7 +248,7 @@ describe('Placement Revision Hub API', () => {
     expect(statsAfter.body.stats.currentStreak).toBeGreaterThanOrEqual(1);
 
     const queueAfter = await request(app)
-      .get('/api/questions/revision-queue?tzOffset=-330')
+      .get('/api/questions/revision-queue?tzOffset=-330&allDue=true')
       .set('Authorization', `Bearer ${tokenA}`);
     expect(queueAfter.status).toBe(200);
     const remainingIds = queueAfter.body.queue.map((q: { id: string }) => q.id);

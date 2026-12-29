@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Difficulty } from '@prisma/client';
 import { z } from 'zod';
 import { ensureCoreSections, prisma } from '../lib/prisma.js';
+import { ensureStarterFaqsForUser } from '../lib/starterFaqSeeder.js';
 import {
   buildRevisionQueue,
   computeRevisionActivity,
@@ -41,6 +42,7 @@ router.get('/stats', async (req: AuthenticatedRequest, res, next) => {
   try {
     await ensureCoreSections();
     const userId = req.user!.userId;
+    await ensureStarterFaqsForUser(userId);
     const tzOffset = normalizeTzOffset(req.query.tzOffset);
 
     const [
@@ -203,6 +205,24 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
     });
 
     res.json({ questions });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const seedFaqsSchema = z.object({
+  sectionSlug: z.string().trim().min(1).optional(),
+});
+
+router.post('/seed-faqs', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const data = seedFaqsSchema.parse(req.body || {});
+    const userId = req.user!.userId;
+    const added = await ensureStarterFaqsForUser(userId, {
+      force: true,
+      sectionSlug: data.sectionSlug,
+    });
+    res.json({ added });
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { ensureCoreSections, prisma } from '../lib/prisma.js';
+import { ensureStarterFaqsForUser } from '../lib/starterFaqSeeder.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 
@@ -32,6 +33,7 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
   try {
     await ensureCoreSections();
     const userId = req.user!.userId;
+    await ensureStarterFaqsForUser(userId);
 
     const sections = await prisma.section.findMany({
       where: {
