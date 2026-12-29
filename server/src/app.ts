@@ -8,6 +8,8 @@ import { errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.js';
 import sectionRoutes from './routes/sections.js';
 import questionRoutes from './routes/questions.js';
+import mockAssignmentRoutes from './routes/mockAssignments.js';
+import mockInterviewRoutes from './routes/mockInterviews.js';
 
 export function createApp() {
   const app = express();
@@ -44,6 +46,8 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/sections', sectionRoutes);
   app.use('/api/questions', questionRoutes);
+  app.use('/api/mock-assignments', mockAssignmentRoutes);
+  app.use('/api/mock-interviews', mockInterviewRoutes);
 
   app.use(errorHandler);
 

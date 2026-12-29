@@ -23,6 +23,8 @@ import { useAuth } from '../context/AuthContext';
 import { ApiError, apiRequest } from '../lib/api';
 import { SectionIcon } from '../lib/sectionIcon';
 import { FlashcardModal } from '../components/FlashcardModal';
+import { MockAssignmentsView } from '../components/MockAssignmentsView';
+import { MockInterviewsView } from '../components/MockInterviewsView';
 import { ProfileModal } from '../components/ProfileModal';
 import { QuestionModal } from '../components/QuestionModal';
 import { RevisionQueuePanel } from '../components/RevisionQueuePanel';
@@ -72,6 +74,9 @@ export function HubPage() {
   });
   const [revisionQueue, setRevisionQueue] = useState<QueuedQuestion[]>([]);
   const [showAllDue, setShowAllDue] = useState(false);
+  const [activeTab, setActiveTab] = useState<
+    'hub' | 'mock-assignments' | 'mock-interviews'
+  >('hub');
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
@@ -343,7 +348,10 @@ export function HubPage() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveSectionId(null)}
+            onClick={() => {
+              setActiveTab('hub');
+              setActiveSectionId(null);
+            }}
             className="flex items-center gap-2 font-bold text-slate-900"
           >
             <BrandLogo className="h-8 w-8 rounded-lg shadow-xs" />
@@ -352,12 +360,22 @@ export function HubPage() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {activeSection && (
+          {activeSection ? (
             <span className="hidden items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 sm:inline-flex">
               <SectionIcon icon={activeSection.icon} className="h-3.5 w-3.5" />
               {activeSection.name}
             </span>
-          )}
+          ) : activeTab === 'mock-assignments' ? (
+            <span className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 sm:inline-flex">
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              Mock Assignments
+            </span>
+          ) : activeTab === 'mock-interviews' ? (
+            <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 sm:inline-flex">
+              <Mic className="h-3.5 w-3.5" />
+              Mock Interviews
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => setShowProfileModal(true)}
@@ -407,11 +425,12 @@ export function HubPage() {
             <button
               type="button"
               onClick={() => {
+                setActiveTab('hub');
                 setActiveSectionId(null);
                 setSidebarOpen(false);
               }}
               className={`mb-4 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                activeSectionId === null
+                activeTab === 'hub' && activeSectionId === null
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-200 hover:bg-slate-800'
               }`}
@@ -419,6 +438,70 @@ export function HubPage() {
               <Home className="h-4 w-4" />
               Dashboard
             </button>
+
+            <div className="mb-2 px-2">
+              <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                Practice
+              </span>
+            </div>
+
+            <div className="mb-5 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('mock-assignments');
+                  setActiveSectionId(null);
+                  setSidebarOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition ${
+                  activeTab === 'mock-assignments'
+                    ? 'bg-blue-600 text-white font-medium'
+                    : 'bg-slate-800/50 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <ClipboardCheck className="h-4 w-4 shrink-0" />
+                  Mock Assignments
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs ${
+                    activeTab === 'mock-assignments'
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-slate-700/80 text-slate-300'
+                  }`}
+                >
+                  {stats.mockAssignments}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('mock-interviews');
+                  setActiveSectionId(null);
+                  setSidebarOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition ${
+                  activeTab === 'mock-interviews'
+                    ? 'bg-blue-600 text-white font-medium'
+                    : 'bg-slate-800/50 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Mic className="h-4 w-4 shrink-0" />
+                  Mock Interviews
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs ${
+                    activeTab === 'mock-interviews'
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-slate-700/80 text-slate-300'
+                  }`}
+                >
+                  {stats.mockInterviews}
+                </span>
+              </button>
+            </div>
 
             <div className="mb-2 flex items-center justify-between px-2">
               <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
@@ -437,6 +520,7 @@ export function HubPage() {
                     key={section.id}
                     type="button"
                     onClick={() => {
+                      setActiveTab('hub');
                       setActiveSectionId(section.id);
                       setSidebarOpen(false);
                     }}
@@ -498,6 +582,7 @@ export function HubPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          setActiveTab('hub');
                           setActiveSectionId(section.id);
                           setSidebarOpen(false);
                         }}
@@ -541,7 +626,17 @@ export function HubPage() {
               </div>
             )}
 
-            {activeSection === null ? (
+            {activeTab === 'mock-assignments' ? (
+              <MockAssignmentsView
+                sections={sections}
+                onWorkspaceChange={loadWorkspace}
+              />
+            ) : activeTab === 'mock-interviews' ? (
+              <MockInterviewsView
+                sections={sections}
+                onWorkspaceChange={loadWorkspace}
+              />
+            ) : activeSection === null ? (
               /* Dashboard View */
               <div className="space-y-6">
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -598,25 +693,43 @@ export function HubPage() {
                     </p>
                   </button>
 
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                      <ClipboardCheck className="h-4 w-4 text-amber-600" />
-                      Mock Assignments
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('mock-assignments')}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:border-amber-300 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+                      <span className="inline-flex items-center gap-2">
+                        <ClipboardCheck className="h-4 w-4 text-amber-600" />
+                        Mock Assignments
+                      </span>
+                      <span className="text-[11px] font-semibold text-amber-600">
+                        Practice →
+                      </span>
                     </div>
                     <p className="mt-2 text-3xl font-bold text-slate-900">
                       {stats.mockAssignments}
                     </p>
-                  </div>
+                  </button>
 
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                      <Mic className="h-4 w-4 text-emerald-600" />
-                      Mock Interviews
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('mock-interviews')}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:border-emerald-300 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+                      <span className="inline-flex items-center gap-2">
+                        <Mic className="h-4 w-4 text-emerald-600" />
+                        Mock Interviews
+                      </span>
+                      <span className="text-[11px] font-semibold text-emerald-600">
+                        Simulate →
+                      </span>
                     </div>
                     <p className="mt-2 text-3xl font-bold text-slate-900">
                       {stats.mockInterviews}
                     </p>
-                  </div>
+                  </button>
                 </div>
 
                 {/* Daily Goal, Streak & Spaced-Repetition Queue */}

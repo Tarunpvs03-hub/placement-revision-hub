@@ -49,6 +49,8 @@ router.get('/stats', async (req: AuthenticatedRequest, res, next) => {
       lockedQuestions,
       masteredQuestions,
       customSectionsCount,
+      mockAssignmentsCount,
+      mockInterviewsCount,
       questions,
       revisionLogs,
     ] = await Promise.all([
@@ -60,6 +62,8 @@ router.get('/stats', async (req: AuthenticatedRequest, res, next) => {
       prisma.question.count({ where: { userId, isLocked: true } }),
       prisma.question.count({ where: { userId, confidence: 3 } }),
       prisma.section.count({ where: { userId, isFixed: false } }),
+      prisma.mockAssignment.count({ where: { userId } }),
+      prisma.mockInterview.count({ where: { userId } }),
       prisma.question.findMany({
         where: { userId },
         include: {
@@ -88,8 +92,8 @@ router.get('/stats', async (req: AuthenticatedRequest, res, next) => {
         lockedQuestions,
         masteredQuestions,
         customSectionsCount,
-        mockAssignments: 0,
-        mockInterviews: 0,
+        mockAssignments: mockAssignmentsCount,
+        mockInterviews: mockInterviewsCount,
         dailyGoal: user?.dailyGoal ?? 5,
         revisedToday: activity.revisedTodayCount,
         dueTodayCount: dueQueue.length,

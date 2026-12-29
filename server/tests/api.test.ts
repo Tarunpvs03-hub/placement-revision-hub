@@ -236,4 +236,98 @@ describe('Placement Revision Hub API', () => {
     const remainingIds = queueAfter.body.queue.map((q: { id: string }) => q.id);
     expect(remainingIds).not.toContain(targetQuestionId);
   });
+
+  it('creates, grades, and submits a mock assignment updating dashboard stats', async () => {
+    const createRes = await request(app)
+      .post('/api/mock-assignments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        title: 'SQL Quick Drill',
+        sectionIds: [fixedSqlSectionId],
+        count: 5,
+        timeLimitMinutes: 10,
+      });
+    expect(createRes.status).toBe(201);
+    const assignment = createRes.body.assignment;
+    expect(assignment.items.length).toBeGreaterThanOrEqual(1);
+
+    const firstItem = assignment.items[0];
+    const submitRes = await request(app)
+      .post(`/api/mock-assignments/${assignment.id}/submit`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        durationSeconds: 95,
+        items: [
+          {
+            id: firstItem.id,
+            userResponse: 'My practice answer',
+            isCorrect: false,
+          },
+        ],
+      });
+    expect(submitRes.status).toBe(200);
+    expect(submitRes.body.assignment.status).toBe('COMPLETED');
+    expect(submitRes.body.assignment.score).toBe(0);
+
+    const statsRes = await request(app)
+      .get('/api/questions/stats?tzOffset=-330')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.body.stats.mockAssignments).toBeGreaterThanOrEqual(1);
+  });
+
+  it('supports mock interview simulator, experience log, and saving a prompt to Revision Hub', async () => {
+    const simRes = await request(app)
+      .post('/api/mock-interviews')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        mode: 'SIMULATOR',
+        company: 'Atlassian',
+        roundType: 'Technical',
+        durationMinutes: 30,
+        count: 3,
+      });
+    expect(simRes.status).toBe(201);
+    expect(simRes.body.interview.prompts.length).toBeGreaterThanOrEqual(1);
+
+    const logRes = await request(app)
+      .post('/api/mock-interviews')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        mode: 'LOG',
+        company: 'Amazon',
+        roundType: 'Round 1',
+        rating: 4,
+        notes: 'Good DSA, need to review SQL isolation levels.',
+        prompts: [
+          {
+            sectionName: 'SQL',
+            promptText: 'Explain phantom reads vs non-repeatable reads',
+            answerNotes: 'Phantom reads involve new rows matching a WHERE range.',
+            outcome: 'NEEDS_WORK',
+          },
+        ],
+      });
+    expect(logRes.status).toBe(201);
+    const loggedPrompt = logRes.body.interview.prompts[0];
+
+    const saveRes = await request(app)
+      .post(
+        `/api/mock-interviews/${logRes.body.interview.id}/prompts/${loggedPrompt.id}/save-question`,
+      )
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ sectionId: fixedSqlSectionId, difficulty: 'MEDIUM' });
+    expect(saveRes.status).toBe(201);
+    expect(saveRes.body.question.title).toBe(
+      'Explain phantom reads vs non-repeatable reads',
+    );
+    expect(saveRes.body.question.confidence).toBe(1);
+    expect(saveRes.body.prompt.sourceQuestionId).toBe(saveRes.body.question.id);
+
+    const statsRes = await request(app)
+      .get('/api/questions/stats?tzOffset=-330')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.body.stats.mockInterviews).toBeGreaterThanOrEqual(2);
+  });
 });

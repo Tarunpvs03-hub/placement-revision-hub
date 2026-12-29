@@ -14,6 +14,16 @@ enum Difficulty {
   HARD
 }
 
+enum MockStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum InterviewMode {
+  SIMULATOR
+  LOG
+}
+
 model User {
   id              String     @id @default(cuid())
   name            String
@@ -28,9 +38,11 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  customSections  Section[]     @relation("UserSections")
+  customSections  Section[]        @relation("UserSections")
   questions       Question[]
   revisionLogs    RevisionLog[]
+  mockAssignments MockAssignment[]
+  mockInterviews  MockInterview[]
 }
 
 model Section {
@@ -68,9 +80,11 @@ model Question {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  section       Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  revisionLogs  RevisionLog[]
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section         Section               @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  revisionLogs    RevisionLog[]
+  assignmentItems MockAssignmentItem[]
+  interviewPrompts MockInterviewPrompt[]
 
   @@index([userId, sectionId])
   @@index([userId, isLocked])
@@ -88,4 +102,78 @@ model RevisionLog {
 
   @@index([userId, revisedAt])
   @@index([userId, questionId, revisedAt])
+}
+
+model MockAssignment {
+  id               String               @id @default(cuid())
+  userId           String
+  title            String
+  sectionIds       String[]             @default([])
+  difficulty       Difficulty?
+  timeLimitMinutes Int                  @default(0)
+  status           MockStatus           @default(IN_PROGRESS)
+  score            Int                  @default(0)
+  totalQuestions   Int
+  durationSeconds  Int                  @default(0)
+  startedAt        DateTime             @default(now())
+  completedAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items            MockAssignmentItem[]
+
+  @@index([userId, createdAt])
+}
+
+model MockAssignmentItem {
+  id           String         @id @default(cuid())
+  assignmentId String
+  questionId   String
+  sortOrder    Int
+  userResponse String         @default("")
+  isCorrect    Boolean?
+  answeredAt   DateTime?
+
+  assignment   MockAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  question     Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, sortOrder])
+}
+
+model MockInterview {
+  id              String                @id @default(cuid())
+  userId          String
+  mode            InterviewMode         @default(SIMULATOR)
+  title           String
+  company         String?
+  roundType       String                @default("Technical")
+  interviewDate   DateTime              @default(now())
+  durationMinutes Int                   @default(30)
+  status          MockStatus            @default(IN_PROGRESS)
+  rating          Int?
+  notes           String                @default("")
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prompts         MockInterviewPrompt[]
+
+  @@index([userId, createdAt])
+}
+
+model MockInterviewPrompt {
+  id               String        @id @default(cuid())
+  interviewId      String
+  sourceQuestionId String?
+  sectionName      String        @default("General")
+  promptText       String
+  answerNotes      String        @default("")
+  outcome          String        @default("PENDING") // PENDING | STRONG | NEEDS_WORK
+  sortOrder        Int
+
+  interview        MockInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  sourceQuestion   Question?     @relation(fields: [sourceQuestionId], references: [id], onDelete: SetNull)
+
+  @@index([interviewId, sortOrder])
 }
